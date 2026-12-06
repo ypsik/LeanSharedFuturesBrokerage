@@ -446,7 +446,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                                 {
                                     var lastKnownCost = OrderState.GetOrZero(fillState.CumulativeCostByBrokerId, o.OrderId);
                                     var newCumulativeCost = o.AveragePrice.Value * absFilled;
-                                    var deltaCost = newCumulativeCost - lastKnownCost;   // GEÄNDERT: pro BrokerId statt CumulativeCostFilledCurrentOrder
+                                    var deltaCost = FillCostAccounting.GetDeltaCost(lastKnownAbsFilled, lastKnownCost, absFilled, o.AveragePrice.Value);
 
                                     fillPrice = deltaCost != 0m ? Math.Abs(deltaCost / signedFill) : o.AveragePrice.Value;
 
@@ -461,7 +461,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                                         fillPrice = Math.Round(fillPrice / priceTick) * priceTick;
 
                                     fillState.CumulativeCostByBrokerId[o.OrderId] = newCumulativeCost;   // GEÄNDERT
-                                    fillState.CumulativeCostFilled += (deltaCost != 0m ? deltaCost : o.AveragePrice.Value * signedFill);  // Lifetime-Kumulator weiterhin korrekt fortschreiben
+                                    fillState.CumulativeCostFilled += deltaCost * sign;
                                 }
                                 else
                                 {
@@ -547,7 +547,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                                 {
                                     var lastKnownCost = OrderState.GetOrZero(state.CumulativeCostByBrokerId, o.OrderId);
                                     var newCumulativeCost = o.AveragePrice.Value * absFilled;
-                                    var deltaCost = newCumulativeCost - lastKnownCost;
+                                    var deltaCost = FillCostAccounting.GetDeltaCost(lastKnownAbsFilled, lastKnownCost, absFilled, o.AveragePrice.Value);
                                     recoveredFillPrice = deltaCost != 0m ? Math.Abs(deltaCost / signedFill) : o.AveragePrice.Value;
 
                                     var priceTick = _algorithm.Securities[state.Order.Symbol].SymbolProperties.MinimumPriceVariation;
@@ -555,7 +555,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                                         recoveredFillPrice = Math.Round(recoveredFillPrice / priceTick) * priceTick;
 
                                     state.CumulativeCostByBrokerId[o.OrderId] = newCumulativeCost;
-                                    state.CumulativeCostFilled += (deltaCost != 0m ? deltaCost : o.AveragePrice.Value * signedFill);
+                                    state.CumulativeCostFilled += deltaCost * sign;
                                 }
                                 else
                                 {

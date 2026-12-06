@@ -228,6 +228,13 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 if (!string.IsNullOrEmpty(o.OrderId))
                 {
                     state.FilledQuantityByBrokerId[o.OrderId] = Math.Abs(filledQty);
+                    // Import quantity and cost from the same snapshot. The limit
+                    // price is not an execution average; leave unknown costs unset.
+                    if (filledQty != 0m && o.AveragePrice is > 0m)
+                    {
+                        state.CumulativeCostByBrokerId[o.OrderId] = Math.Abs(filledQty) * o.AveragePrice.Value;
+                        state.CumulativeCostFilled = filledQty * o.AveragePrice.Value;
+                    }
                 }
 
                 // TryAdd: nop if clientId already registered (idempotent on reconnect).
