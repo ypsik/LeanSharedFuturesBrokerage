@@ -380,7 +380,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 OriginalQuantity = signedRoundedQuantity,
                 FilledQuantity = 0m,
                 State = OrderLifeCycleState.Placing,
-                LimitPrice = (order as LimitOrder)?.LimitPrice
+                LimitPrice = (order as LimitOrder)?.LimitPrice,
+                ReduceOnly = reduceOnly
             };
             _orderStateManager.TryAdd(clientOrderId, placingState);
 
@@ -820,8 +821,9 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
             var supported = _orderManagementSocket?.FuturesSupportedOrderTypes ?? _orderClient.FuturesSupportedOrderTypes;
             if (supported == null || !supported.Contains(SharedOrderType.LimitMaker))
             {
-                Log.Error($"{Name}.PlaceOrder: PostOnly requested but LimitMaker is not supported by the shared client; sending normal limit order.");
-                return ExecutePlaceOrderAsync(request);
+                // Fail-closed: explizite Maker-only-Anforderung nicht stillschweigend in eine taker-faehige Order umwandeln.
+                Log.Error($"{Name}.PlaceOrder: PostOnly requested but LimitMaker is not supported by the shared client; order rejected.");
+                return Task.FromResult(new HttpResult<SharedId>(Name, null, new InvalidOperationError("PostOnly (LimitMaker) not supported by this exchange")));
             }
 
             var makerRequest = new PlaceFuturesOrderRequest(request.Symbol, request.Side, SharedOrderType.LimitMaker, request.Quantity)
@@ -1037,7 +1039,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 ExchangeParameters = GetPlaceFuturesOrderExchangeParameters(order.Symbol, quantity > 0 ? SharedOrderSide.Buy : SharedOrderSide.Sell, positionSide),
                 PositionSide = positionSide,
                 MarginMode = SharedMarginMode,
-                Leverage = GetLeverage(order.Symbol)
+                Leverage = GetLeverage(order.Symbol),
+                ReduceOnly = state.ReduceOnly ? true : null
             };
 
             // Chase-Replace uebernimmt PostOnly/FallbackToPassiveGtc der urspruenglichen Order.
