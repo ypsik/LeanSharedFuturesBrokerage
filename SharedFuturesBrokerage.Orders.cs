@@ -1054,9 +1054,14 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 OnMessage(new BrokerageMessageEvent(BrokerageMessageType.Warning, "UpdateOrderReplaceFailed", errorMsg));
                 return false;
             }
-            // Hat der passive Fallback den Preis geaendert, tatsaechlich platzierten Preis im State fuehren.
+            // Hat der passive Fallback den Preis geaendert, tatsaechlich platzierten Preis im State UND
+            // im LEAN-Orderobjekt fuehren (ChaseOrderLoop liest den Preis aus ((LimitOrder)order).LimitPrice).
             if (request.Price.HasValue && request.Price.Value != price)
+            {
                 state.LimitPrice = request.Price.Value;
+                order.ApplyUpdateOrderRequest(new UpdateOrderRequest(
+                    DateTime.UtcNow, order.Id, new UpdateOrderFields { LimitPrice = request.Price.Value }));
+            }
 
             // Falls der Socket die neue ClientOrderId noch nicht selbst verarbeitet hat
             // (HandleOrderSocket-Pfad "MODIFY / REPLACEMENT DETECTION"): jetzt manuell nachziehen.
