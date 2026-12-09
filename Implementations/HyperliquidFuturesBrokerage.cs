@@ -538,7 +538,20 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
             return securityPrice > 0m ? securityPrice : null;
         }
 
-        protected override async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request)
+        protected override Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request)
+            => PlaceHyperliquidOrderAsync(request, postOnly: false);
+
+        /// <summary>Hyperliquid: Post-Only = TimeInForce.PostOnly (ALO) statt Shared-LimitMaker.</summary>
+        protected override Task<HttpResult<SharedId>> ExecutePostOnlyOrderAsync(PlaceFuturesOrderRequest request)
+            => PlaceHyperliquidOrderAsync(request, postOnly: true);
+
+        // Hyperliquid-Text bei ALO-Ablehnung: "Post only order would have immediately matched, bbo was ...";
+        // Status-Name im Order-Stream: "badAloPx". Beides wird erkannt.
+        protected override bool IsPostOnlyRejectedError(string errorMsg)
+            => errorMsg.Contains("would have immediately matched", StringComparison.OrdinalIgnoreCase)
+               || errorMsg.Contains("badAlo", StringComparison.OrdinalIgnoreCase);
+
+        private async Task<HttpResult<SharedId>> PlaceHyperliquidOrderAsync(PlaceFuturesOrderRequest request, bool postOnly)
         {
             if (request.Symbol == null)
             {
@@ -561,7 +574,9 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                 clientOrderId: request.ClientOrderId,
                 timeInForce: request.OrderType == SharedOrderType.Market
                     ? HyperLiquid.Net.Enums.TimeInForce.ImmediateOrCancel
-                    : HyperLiquid.Net.Enums.TimeInForce.GoodTillCanceled,
+                    : postOnly
+                        ? HyperLiquid.Net.Enums.TimeInForce.PostOnly
+                        : HyperLiquid.Net.Enums.TimeInForce.GoodTillCanceled,
                 reduceOnly: request.ReduceOnly,
                 vaultAddress: _vaultAdress);
 

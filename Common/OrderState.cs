@@ -68,6 +68,12 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.Common
         public decimal CumulativeFeePaid { get; set; }
         public decimal CumulativeCostFilled { get; set; }
 
+        /// <summary>
+        /// Reduce-Only-Absicht der urspruenglichen Platzierung (z.B. Close unter Mindest-Notional),
+        /// damit ein Cancel+Replace sie wieder mitsendet.
+        /// </summary>
+        public bool ReduceOnly { get; set; }
+
         // --- Chase-Order-Tracking (portiert aus AdaptiveMacroFlowAlgorithm.AggressiveOrder) ---
         public decimal? ChaseAggression { get; set; }
         public TimeSpan? ChaseInterval { get; set; }
