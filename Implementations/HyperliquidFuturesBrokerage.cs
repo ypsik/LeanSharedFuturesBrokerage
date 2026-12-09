@@ -538,7 +538,32 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
             return securityPrice > 0m ? securityPrice : null;
         }
 
-        protected override async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request)
+        protected override Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request)
+            => PlaceHyperliquidOrderAsync(request, postOnly: false);
+
+        /// <summary>
+        /// Mit Properties: PostOnly -> TimeInForce.PostOnly (ALO) fuer Limit-Orders. Market-Orders bleiben IOC.
+        /// Lehnt Hyperliquid die ALO-Order ab, weil sie sofort matchen wuerde ("would have immediately
+        /// matched"), wird bei FallbackToGtc dieselbe Order einmalig als GTC erneut gesendet. Alle anderen
+        /// Fehler werden unveraendert zurueckgegeben.
+        /// </summary>
+        protected override async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, SilverQuant.Lean.Brokerages.Futures.Shared.Orders.FuturesOrderProperties? properties)
+        {
+            bool postOnly = properties?.PostOnly == true && request.OrderType == SharedOrderType.Limit;
+            var res = await PlaceHyperliquidOrderAsync(request, postOnly).ConfigureAwait(false);
+
+            if (postOnly && !res.Success && properties!.FallbackToGtc
+                && res.Error?.ToString()?.Contains("would have immediately matched", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                Log.Trace($"{Name}.PlaceOrder: Post-only order rejected as marketable for {request.Symbol?.SymbolName ?? request.Symbol?.BaseAsset} " +
+                          $"(clientOrderId={request.ClientOrderId}, price={request.Price}). Falling back to GTC.");
+                res = await PlaceHyperliquidOrderAsync(request, postOnly: false).ConfigureAwait(false);
+            }
+
+            return res;
+        }
+
+        private async Task<HttpResult<SharedId>> PlaceHyperliquidOrderAsync(PlaceFuturesOrderRequest request, bool postOnly)
         {
             if (request.Symbol == null)
             {
@@ -561,7 +586,9 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                 clientOrderId: request.ClientOrderId,
                 timeInForce: request.OrderType == SharedOrderType.Market
                     ? HyperLiquid.Net.Enums.TimeInForce.ImmediateOrCancel
-                    : HyperLiquid.Net.Enums.TimeInForce.GoodTillCanceled,
+                    : postOnly
+                        ? HyperLiquid.Net.Enums.TimeInForce.PostOnly
+                        : HyperLiquid.Net.Enums.TimeInForce.GoodTillCanceled,
                 reduceOnly: request.ReduceOnly,
                 vaultAddress: _vaultAdress);
 

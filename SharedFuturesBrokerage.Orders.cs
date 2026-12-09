@@ -384,7 +384,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
             };
             _orderStateManager.TryAdd(clientOrderId, placingState);
 
-            var res = RunSync(() => ExecutePlaceOrderAsync(request));
+            var futuresProps = order.Properties as Orders.FuturesOrderProperties;
+            var res = RunSync(() => ExecutePlaceOrderAsync(request, futuresProps));
             if (!res.Success)
             {
                 // Placing-State wieder austragen
@@ -748,6 +749,13 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
         /// die Leverage zwingend pro Order verlangen (z.B. CoinW), überschreiben das pro Symbol.
         /// </summary>
         protected virtual decimal? GetLeverage(Symbol symbol) => null;
+        /// <summary>
+        /// Variante mit Order-Properties (z.B. PostOnly/FallbackToGtc). Default: Properties ignorieren.
+        /// Exchanges, die sie auswerten (Hyperliquid), ueberschreiben diese Methode.
+        /// </summary>
+        protected virtual Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, Orders.FuturesOrderProperties? properties)
+            => ExecutePlaceOrderAsync(request);
+
         protected virtual async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request)
         {
             if (_orderManagementSocket != null)
