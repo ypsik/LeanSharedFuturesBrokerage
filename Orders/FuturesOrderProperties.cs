@@ -39,7 +39,9 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.Orders
         /// Nur zusammen mit <see cref="PostOnly"/>: Wird die Post-Only-Order von der Exchange abgelehnt,
         /// weil sie sofort matchen wuerde, sendet die Brokerage dieselbe Order (Menge/ClientOrderId) einmalig als normale
         /// GTC-Limit-Order mit NEUEM, passivem Preis aus der aktuellen BBO (wie der initiale Chase-Preis,
-        /// mit Cross-Guard; keine Market-/Taker-Ausfuehrung). Ohne gueltigen Quote kein Fallback. Andere
+        /// mit Cross-Guard). KEINE Maker-Garantie: bewegt sich das Buch bis zum Exchange-Eingang, kann auch
+        /// der GTC-Preis kreuzen und als Taker ausgefuehrt werden (Market-Orders werden nie gesendet).
+        /// Fuer striktes Maker-only FallbackToPassiveGtc nicht setzen. Ohne gueltigen Quote kein Fallback. Andere
         /// Fehler (Netzwerk, Margin, ...) loesen KEINEN Fallback aus. Default false = Ablehnung bleibt Ablehnung.
         /// Garantiert keinen Fill.
         /// </summary>

@@ -397,6 +397,19 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 return false;
             }
 
+            // Hat der passive PostOnly-Fallback den Preis geaendert (request.Price wurde dort mutiert),
+            // tatsaechlich platzierten Preis in State und LEAN-Order uebernehmen (Chase-Loop und
+            // Reprice-Erkennung lesen diesen Preis).
+            if (order is LimitOrder placedLimit && request.Price.HasValue && request.Price.Value != placedLimit.LimitPrice)
+            {
+                Log.Trace($"{Name}.PlaceOrder: placed price for {order.Symbol.Value} differs from order price ({placedLimit.LimitPrice} -> {request.Price.Value}); updating state.");
+                placingState.LimitPrice = request.Price.Value;
+                if (_orderStateManager.TryGetValue(clientOrderId, out var priceState))
+                    priceState.LimitPrice = request.Price.Value;
+                order.ApplyUpdateOrderRequest(new UpdateOrderRequest(
+                    DateTime.UtcNow, order.Id, new UpdateOrderFields { LimitPrice = request.Price.Value }));
+            }
+
             // KEIN order.BrokerId.Add(res.Data.Id) hier mehr - das übernimmt ausschließlich
             // MapNewExchangeId weiter unten (bzw. HandleOrderSocket, falls der Socket schneller war).
             // Vorher stand hier ein unconditionales Add, das bei State != Placing (Socket war
@@ -780,7 +793,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 return res;
 
             // Alter Preis hat gekreuzt -> neuer passiver Preis aus der aktuellen BBO (Quote-Cache),
-            // gleiche Regel wie der initiale Chase-Preis (Cross-Guard), keine Taker-Ausfuehrung.
+            // gleiche Regel wie der initiale Chase-Preis (Cross-Guard). Keine Maker-Garantie: bewegt sich
+            // das Buch bis zum Exchange-Eingang, kann auch dieser GTC-Preis kreuzen (Taker).
             // Ohne gueltigen Quote: kein Fallback, die Ablehnung bleibt bestehen.
             var oldPrice = request.Price;
             var passive = GetPassivePriceFromQuote(leanSymbol, request.Side == SharedOrderSide.Buy, properties);
@@ -1026,7 +1040,9 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 Leverage = GetLeverage(order.Symbol)
             };
 
-            var placeRes = RunSync(() => ExecutePlaceOrderAsync(request));
+            // Chase-Replace uebernimmt PostOnly/FallbackToPassiveGtc der urspruenglichen Order.
+            var replaceProps = order.Properties as Orders.FuturesOrderProperties;
+            var placeRes = RunSync(() => ExecutePlaceOrderAsync(request, replaceProps, order.Symbol));
 
             if (!placeRes.Success)
             {
@@ -1038,6 +1054,10 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 OnMessage(new BrokerageMessageEvent(BrokerageMessageType.Warning, "UpdateOrderReplaceFailed", errorMsg));
                 return false;
             }
+            // Hat der passive Fallback den Preis geaendert, tatsaechlich platzierten Preis im State fuehren.
+            if (request.Price.HasValue && request.Price.Value != price)
+                state.LimitPrice = request.Price.Value;
+
             // Falls der Socket die neue ClientOrderId noch nicht selbst verarbeitet hat
             // (HandleOrderSocket-Pfad "MODIFY / REPLACEMENT DETECTION"): jetzt manuell nachziehen.
             if (!String.IsNullOrEmpty(placeRes.Data.Id) && state.BrokerId != placeRes.Data.Id)
