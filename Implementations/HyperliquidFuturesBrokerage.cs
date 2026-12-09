@@ -547,7 +547,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
         /// matched"), wird bei FallbackToGtc dieselbe Order einmalig als GTC erneut gesendet. Alle anderen
         /// Fehler werden unveraendert zurueckgegeben.
         /// </summary>
-        protected override async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, SilverQuant.Lean.Brokerages.Futures.Shared.Orders.FuturesOrderProperties? properties)
+        protected override async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, SilverQuant.Lean.Brokerages.Futures.Shared.Orders.FuturesOrderProperties? properties, Symbol leanSymbol)
         {
             bool postOnly = properties?.PostOnly == true && request.OrderType == SharedOrderType.Limit;
             var res = await PlaceHyperliquidOrderAsync(request, postOnly).ConfigureAwait(false);
@@ -555,8 +555,18 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
             if (postOnly && !res.Success && properties!.FallbackToGtc
                 && res.Error?.ToString()?.Contains("would have immediately matched", StringComparison.OrdinalIgnoreCase) == true)
             {
-                Log.Trace($"{Name}.PlaceOrder: Post-only order rejected as marketable for {request.Symbol?.SymbolName ?? request.Symbol?.BaseAsset} " +
-                          $"(clientOrderId={request.ClientOrderId}, price={request.Price}). Falling back to GTC.");
+                // Der alte Preis ist der, der gekreuzt hat -> aktuellen ausfuehrbaren Preis aus dem
+                // Quote-Cache (Socket) holen: Buy = Ask, Sell = Bid. Das ist nie schlechter als der
+                // urspruengliche Limitpreis (er kreuzte ja). Ohne gueltigen Quote: alter Preis.
+                var oldPrice = request.Price;
+                if (_quoteCache.TryGetValue(leanSymbol, out var quote))
+                {
+                    var fresh = request.Side == SharedOrderSide.Buy ? quote.Ask : quote.Bid;
+                    if (fresh > 0m)
+                        request.Price = fresh;
+                }
+                Log.Trace($"{Name}.PlaceOrder: Post-only order rejected as marketable for {leanSymbol.Value} " +
+                          $"(clientOrderId={request.ClientOrderId}, oldPrice={oldPrice}, newPrice={request.Price}). Falling back to GTC.");
                 res = await PlaceHyperliquidOrderAsync(request, postOnly: false).ConfigureAwait(false);
             }
 

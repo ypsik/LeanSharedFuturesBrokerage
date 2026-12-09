@@ -385,7 +385,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
             _orderStateManager.TryAdd(clientOrderId, placingState);
 
             var futuresProps = order.Properties as Orders.FuturesOrderProperties;
-            var res = RunSync(() => ExecutePlaceOrderAsync(request, futuresProps));
+            var res = RunSync(() => ExecutePlaceOrderAsync(request, futuresProps, order.Symbol));
             if (!res.Success)
             {
                 // Placing-State wieder austragen
@@ -753,7 +753,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
         /// Variante mit Order-Properties (z.B. PostOnly/FallbackToGtc). Default: Properties ignorieren.
         /// Exchanges, die sie auswerten (Hyperliquid), ueberschreiben diese Methode.
         /// </summary>
-        protected virtual Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, Orders.FuturesOrderProperties? properties)
+        protected virtual Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, Orders.FuturesOrderProperties? properties, Symbol leanSymbol)
             => ExecutePlaceOrderAsync(request);
 
         protected virtual async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request)
