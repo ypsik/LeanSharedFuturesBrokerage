@@ -28,8 +28,9 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.Orders
 
         /// <summary>
         /// Order als Post-Only (Maker-only) platzieren. Default false = bisheriges Verhalten.
-        /// Aktuell nur von der Hyperliquid-Brokerage ausgewertet (TimeInForce.PostOnly = ALO);
-        /// andere Exchanges ignorieren das Flag. Wirkt nur auf Limit-Orders, Market-Orders bleiben IOC.
+        /// Alle Exchanges: Hyperliquid per TimeInForce.PostOnly (ALO), die uebrigen per Shared-Ordertyp
+        /// LimitMaker, sofern der Shared-Client ihn fuer Futures unterstuetzt (sonst Warnung im Log und
+        /// normale Limit-Order). Wirkt nur auf Limit-Orders, Market-Orders bleiben unveraendert.
         /// Hinweis: Chase-Reprices laufen ueber Modify (GTC); Hyperliquid wandelt diese serverseitig in ALO um.
         /// </summary>
         public bool PostOnly { get; set; } = false;
@@ -42,7 +43,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.Orders
         /// Fehler (Netzwerk, Margin, ...) loesen KEINEN Fallback aus. Default false = Ablehnung bleibt Ablehnung.
         /// Garantiert keinen Fill.
         /// </summary>
-        public bool FallbackToGtc { get; set; } = false;
+        public bool FallbackToPassiveGtc { get; set; } = false;
 
         public override IOrderProperties Clone() => (FuturesOrderProperties)MemberwiseClone();
     }

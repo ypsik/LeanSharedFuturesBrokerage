@@ -541,38 +541,12 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
         protected override Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request)
             => PlaceHyperliquidOrderAsync(request, postOnly: false);
 
-        /// <summary>
-        /// Mit Properties: PostOnly -> TimeInForce.PostOnly (ALO) fuer Limit-Orders. Market-Orders bleiben IOC.
-        /// Lehnt Hyperliquid die ALO-Order ab, weil sie sofort matchen wuerde ("would have immediately
-        /// matched"), wird bei FallbackToGtc dieselbe Order einmalig als GTC erneut gesendet. Alle anderen
-        /// Fehler werden unveraendert zurueckgegeben.
-        /// </summary>
-        protected override async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, SilverQuant.Lean.Brokerages.Futures.Shared.Orders.FuturesOrderProperties? properties, Symbol leanSymbol)
-        {
-            bool postOnly = properties?.PostOnly == true && request.OrderType == SharedOrderType.Limit;
-            var res = await PlaceHyperliquidOrderAsync(request, postOnly).ConfigureAwait(false);
+        /// <summary>Hyperliquid: Post-Only = TimeInForce.PostOnly (ALO) statt Shared-LimitMaker.</summary>
+        protected override Task<HttpResult<SharedId>> ExecutePostOnlyOrderAsync(PlaceFuturesOrderRequest request)
+            => PlaceHyperliquidOrderAsync(request, postOnly: true);
 
-            if (postOnly && !res.Success && properties!.FallbackToGtc
-                && res.Error?.ToString()?.Contains("would have immediately matched", StringComparison.OrdinalIgnoreCase) == true)
-            {
-                // Der alte Preis hat gekreuzt. Neuer Preis aus der aktuellen BBO (Socket-Quote-Cache)
-                // nach der Regel der initialen Chase-Order (passiv, Cross-Guard) - keine Taker-/Market-
-                // Ausfuehrung. Ohne gueltigen Quote: kein Fallback, die Ablehnung bleibt bestehen.
-                var oldPrice = request.Price;
-                var passive = GetPassivePriceFromQuote(leanSymbol, request.Side == SharedOrderSide.Buy, properties);
-                if (passive == null)
-                {
-                    Log.Error($"{Name}.PlaceOrder: GTC fallback skipped for {leanSymbol.Value} - no valid quote.");
-                    return res;
-                }
-                request.Price = passive;
-                Log.Trace($"{Name}.PlaceOrder: Post-only order rejected as marketable for {leanSymbol.Value} " +
-                          $"(clientOrderId={request.ClientOrderId}, oldPrice={oldPrice}, newPrice={request.Price}). Falling back to GTC.");
-                res = await PlaceHyperliquidOrderAsync(request, postOnly: false).ConfigureAwait(false);
-            }
-
-            return res;
-        }
+        protected override bool IsPostOnlyRejectedError(string errorMsg)
+            => errorMsg.Contains("would have immediately matched", StringComparison.OrdinalIgnoreCase);
 
         private async Task<HttpResult<SharedId>> PlaceHyperliquidOrderAsync(PlaceFuturesOrderRequest request, bool postOnly)
         {

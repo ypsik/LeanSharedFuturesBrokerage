@@ -129,7 +129,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
 
         /// <summary>
         /// Überschreiben um für GetOpenOrders/ReconcileLoop einen expliziten TradingMode zu erzwingen,
-        /// statt den Shared-Client-Default (PerpetualLinear → i.d.R. Swap-Instrumente) zu nutzen.
+        /// statt den Shared-Client-Default (PerpetualLinear ? i.d.R. Swap-Instrumente) zu nutzen.
         /// Relevant für Exchanges, bei denen der Shared-Client anhand von TradingMode.IsPerpetual()
         /// zwischen unterschiedlichen Instrument-Kategorien verzweigt (z.B. OKX: Swap vs. Futures),
         /// und der Default-Zweig für bestimmte Instrumente falsch ist (z.B. OKX X-Perp läuft nativ
@@ -238,7 +238,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                 }
 
                 // TryAdd: nop if clientId already registered (idempotent on reconnect).
-                // BrokerId is already set → manager auto-indexes in _statesByExchangeId.
+                // BrokerId is already set ? manager auto-indexes in _statesByExchangeId.
                 if (!string.IsNullOrEmpty(state.ClientOrderId))
                     _orderStateManager.TryAdd(state.ClientOrderId, state);
 
@@ -370,7 +370,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
             // State Machine: Order mit Placing-State registrieren bevor API-Call rausgeht.
             // Socket-Handler kann die Order damit sofort finden falls HL instantan füllt
             // und das WS-Event noch während RunSync() ankommt.
-            // BrokerId bleibt null (noch keine Exchange-ID bekannt) → manager indiziert nur
+            // BrokerId bleibt null (noch keine Exchange-ID bekannt) ? manager indiziert nur
             // unter clientOrderId, bis MapNewExchangeId die Exchange-ID nachträgt.
             // WICHTIG: OriginalQuantity nutzt die GERUNDETE Menge (signedRoundedQuantity), nicht die
             // ursprüngliche executionQuantity, damit Fill-Tracking/Remaining mit der real an der
@@ -624,8 +624,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
             }
 
             // FIX Bug 1: State zuerst aus dem Manager entfernen, dann Event feuern.
-            // Damit schlägt der Socket-Handler fehl (TryGetByExchangeId miss) → kein doppeltes Event.
-            // Lookup via Exchange-ID → ClientOrderId → TryRemove (bereinigt beide internen Dicts).
+            // Damit schlägt der Socket-Handler fehl (TryGetByExchangeId miss) ? kein doppeltes Event.
+            // Lookup via Exchange-ID ? ClientOrderId ? TryRemove (bereinigt beide internen Dicts).
             if (_orderStateManager.TryGetByExchangeId(id, out var state))
             {
                 _orderStateManager.TryRemove(state.ClientOrderId, out _);
@@ -766,11 +766,73 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
         /// </summary>
         protected virtual decimal? GetLeverage(Symbol symbol) => null;
         /// <summary>
-        /// Variante mit Order-Properties (z.B. PostOnly/FallbackToGtc). Default: Properties ignorieren.
+        /// Variante mit Order-Properties (z.B. PostOnly/FallbackToPassiveGtc). Default: Properties ignorieren.
         /// Exchanges, die sie auswerten (Hyperliquid), ueberschreiben diese Methode.
         /// </summary>
-        protected virtual Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, Orders.FuturesOrderProperties? properties, Symbol leanSymbol)
-            => ExecutePlaceOrderAsync(request);
+        protected async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request, Orders.FuturesOrderProperties? properties, Symbol leanSymbol)
+        {
+            if (properties?.PostOnly != true || request.OrderType != SharedOrderType.Limit)
+                return await ExecutePlaceOrderAsync(request).ConfigureAwait(false);
+
+            var res = await ExecutePostOnlyOrderAsync(request).ConfigureAwait(false);
+
+            if (res.Success || !properties.FallbackToPassiveGtc || !IsPostOnlyRejectedError(res.Error?.ToString() ?? string.Empty))
+                return res;
+
+            // Alter Preis hat gekreuzt -> neuer passiver Preis aus der aktuellen BBO (Quote-Cache),
+            // gleiche Regel wie der initiale Chase-Preis (Cross-Guard), keine Taker-Ausfuehrung.
+            // Ohne gueltigen Quote: kein Fallback, die Ablehnung bleibt bestehen.
+            var oldPrice = request.Price;
+            var passive = GetPassivePriceFromQuote(leanSymbol, request.Side == SharedOrderSide.Buy, properties);
+            if (passive == null)
+            {
+                Log.Error($"{Name}.PlaceOrder: GTC fallback skipped for {leanSymbol.Value} - no valid quote.");
+                return res;
+            }
+
+            request.Price = passive;
+            Log.Trace($"{Name}.PlaceOrder: Post-only order rejected as marketable for {leanSymbol.Value} " +
+                      $"(clientOrderId={request.ClientOrderId}, oldPrice={oldPrice}, newPrice={request.Price}). Falling back to GTC.");
+            return await ExecutePlaceOrderAsync(request).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Platziert die Limit-Order als Post-Only. Default: Shared-Ordertyp LimitMaker, sofern der
+        /// Shared-Client ihn fuer Futures unterstuetzt - sonst Warnung und normales Limit (Post-Only wirkungslos).
+        /// Hyperliquid ueberschreibt das (TimeInForce.PostOnly).
+        /// </summary>
+        protected virtual Task<HttpResult<SharedId>> ExecutePostOnlyOrderAsync(PlaceFuturesOrderRequest request)
+        {
+            var supported = _orderManagementSocket?.FuturesSupportedOrderTypes ?? _orderClient.FuturesSupportedOrderTypes;
+            if (supported == null || !supported.Contains(SharedOrderType.LimitMaker))
+            {
+                Log.Error($"{Name}.PlaceOrder: PostOnly requested but LimitMaker is not supported by the shared client; sending normal limit order.");
+                return ExecutePlaceOrderAsync(request);
+            }
+
+            var makerRequest = new PlaceFuturesOrderRequest(request.Symbol, request.Side, SharedOrderType.LimitMaker, request.Quantity)
+            {
+                Price = request.Price,
+                ClientOrderId = request.ClientOrderId,
+                ExchangeParameters = request.ExchangeParameters,
+                PositionSide = request.PositionSide,
+                MarginMode = request.MarginMode,
+                Leverage = request.Leverage,
+                ReduceOnly = request.ReduceOnly
+            };
+            return ExecutePlaceOrderAsync(makerRequest);
+        }
+
+        /// <summary>
+        /// Erkennt, ob ein Place-Fehler eine Post-Only-Ablehnung ("wuerde sofort matchen") ist. Nur dann
+        /// greift FallbackToPassiveGtc. Default: generische Textmuster (pro Exchange nicht verifiziert);
+        /// Exchanges mit bekanntem Fehlertext ueberschreiben das.
+        /// </summary>
+        protected virtual bool IsPostOnlyRejectedError(string errorMsg)
+        {
+            string[] markers = ["post only", "post-only", "postonly", "immediately match", "would match", "would cross", "maker only"];
+            return markers.Any(m => errorMsg.Contains(m, StringComparison.OrdinalIgnoreCase));
+        }
 
         protected virtual async Task<HttpResult<SharedId>> ExecutePlaceOrderAsync(PlaceFuturesOrderRequest request)
         {
@@ -1040,7 +1102,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
 
                 SharedFuturesOrder? brokerOrder = statusCheck.Data;
 
-                // 🔥 FIX 3: DER RECONCILER-MORD 🔥
+                // ?? FIX 3: DER RECONCILER-MORD ??
                 // Wenn die Order auf der Börse noch lebt, darf der Reconciler sie nicht anfassen!
                 if (brokerOrder.Status == SharedOrderStatus.Open)
                 {
