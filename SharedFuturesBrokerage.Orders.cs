@@ -574,6 +574,22 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
             return Math.Round(guarded / tick) * tick;
         }
 
+        /// <summary>
+        /// Passiver Preis aus der aktuellen BBO (Quote-Cache) nach derselben Regel wie der initiale
+        /// Chase-Preis (GetAggressivePrice + ApplyCrossGuard) - kreuzt nie das Buch. Aggression kommt
+        /// aus ChaseOrderProperties, sonst 0 (eigene Seite); wird auf &lt; 1 begrenzt, damit der Guard
+        /// immer greift. null, wenn kein gueltiger Quote vorliegt.
+        /// </summary>
+        protected decimal? GetPassivePriceFromQuote(Symbol symbol, bool isBuy, Orders.FuturesOrderProperties? properties)
+        {
+            if (!_quoteCache.TryGetValue(symbol, out var quote) || quote.Bid == 0m || quote.Ask == 0m)
+                return null;
+
+            var aggression = Math.Min((properties as Orders.ChaseOrderProperties)?.Aggression ?? 0m, 0.99m);
+            var price = GetAggressivePrice(symbol, isBuy, aggression, quote.Bid, quote.Ask);
+            return price > 0m ? price : null;
+        }
+
         private static decimal ApplyCrossGuard(bool isBuy, decimal price, decimal bid, decimal ask, decimal tick)
         {
             if (bid == 0m || ask == 0m) return price;

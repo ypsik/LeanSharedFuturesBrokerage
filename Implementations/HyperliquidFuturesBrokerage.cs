@@ -555,16 +555,17 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
             if (postOnly && !res.Success && properties!.FallbackToGtc
                 && res.Error?.ToString()?.Contains("would have immediately matched", StringComparison.OrdinalIgnoreCase) == true)
             {
-                // Der alte Preis ist der, der gekreuzt hat -> aktuellen ausfuehrbaren Preis aus dem
-                // Quote-Cache (Socket) holen: Buy = Ask, Sell = Bid. Das ist nie schlechter als der
-                // urspruengliche Limitpreis (er kreuzte ja). Ohne gueltigen Quote: alter Preis.
+                // Der alte Preis hat gekreuzt. Neuer Preis aus der aktuellen BBO (Socket-Quote-Cache)
+                // nach der Regel der initialen Chase-Order (passiv, Cross-Guard) - keine Taker-/Market-
+                // Ausfuehrung. Ohne gueltigen Quote: kein Fallback, die Ablehnung bleibt bestehen.
                 var oldPrice = request.Price;
-                if (_quoteCache.TryGetValue(leanSymbol, out var quote))
+                var passive = GetPassivePriceFromQuote(leanSymbol, request.Side == SharedOrderSide.Buy, properties);
+                if (passive == null)
                 {
-                    var fresh = request.Side == SharedOrderSide.Buy ? quote.Ask : quote.Bid;
-                    if (fresh > 0m)
-                        request.Price = fresh;
+                    Log.Error($"{Name}.PlaceOrder: GTC fallback skipped for {leanSymbol.Value} - no valid quote.");
+                    return res;
                 }
+                request.Price = passive;
                 Log.Trace($"{Name}.PlaceOrder: Post-only order rejected as marketable for {leanSymbol.Value} " +
                           $"(clientOrderId={request.ClientOrderId}, oldPrice={oldPrice}, newPrice={request.Price}). Falling back to GTC.");
                 res = await PlaceHyperliquidOrderAsync(request, postOnly: false).ConfigureAwait(false);

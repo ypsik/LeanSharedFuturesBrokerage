@@ -36,10 +36,11 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.Orders
 
         /// <summary>
         /// Nur zusammen mit <see cref="PostOnly"/>: Wird die Post-Only-Order von der Exchange abgelehnt,
-        /// weil sie sofort matchen wuerde, sendet die Brokerage dieselbe Order einmalig als normale
-        /// GTC-Limit-Order (gleicher Preis/gleiche Menge/ClientOrderId). Andere Fehler (Netzwerk,
-        /// Margin, ...) loesen KEINEN Fallback aus. Default false = Ablehnung bleibt eine Ablehnung.
-        /// Der GTC-Fallback garantiert weder Fill noch Maker-Fee.
+        /// weil sie sofort matchen wuerde, sendet die Brokerage dieselbe Order (Menge/ClientOrderId) einmalig als normale
+        /// GTC-Limit-Order mit NEUEM, passivem Preis aus der aktuellen BBO (wie der initiale Chase-Preis,
+        /// mit Cross-Guard; keine Market-/Taker-Ausfuehrung). Ohne gueltigen Quote kein Fallback. Andere
+        /// Fehler (Netzwerk, Margin, ...) loesen KEINEN Fallback aus. Default false = Ablehnung bleibt Ablehnung.
+        /// Garantiert keinen Fill.
         /// </summary>
         public bool FallbackToGtc { get; set; } = false;
 
