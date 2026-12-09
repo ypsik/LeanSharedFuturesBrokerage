@@ -545,8 +545,11 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
         protected override Task<HttpResult<SharedId>> ExecutePostOnlyOrderAsync(PlaceFuturesOrderRequest request)
             => PlaceHyperliquidOrderAsync(request, postOnly: true);
 
+        // Hyperliquid-Text bei ALO-Ablehnung: "Post only order would have immediately matched, bbo was ...";
+        // Status-Name im Order-Stream: "badAloPx". Beides wird erkannt.
         protected override bool IsPostOnlyRejectedError(string errorMsg)
-            => errorMsg.Contains("would have immediately matched", StringComparison.OrdinalIgnoreCase);
+            => errorMsg.Contains("would have immediately matched", StringComparison.OrdinalIgnoreCase)
+               || errorMsg.Contains("badAlo", StringComparison.OrdinalIgnoreCase);
 
         private async Task<HttpResult<SharedId>> PlaceHyperliquidOrderAsync(PlaceFuturesOrderRequest request, bool postOnly)
         {
