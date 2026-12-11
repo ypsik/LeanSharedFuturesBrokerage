@@ -66,6 +66,11 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
 
         protected virtual string SettleAsset => "USDT";
 
+        protected virtual string NormalizeFeeAsset(string? feeAsset)
+        {
+            return string.IsNullOrWhiteSpace(feeAsset) ? SettleAsset : feeAsset;
+        }
+
         protected SharedFuturesBrokerage(IAlgorithm algorithm, string exchangeName) : base(exchangeName)
         {
             _algorithm = algorithm;
