@@ -313,6 +313,18 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
         // USD for coin-margined X-Perps (ETHUSD UM, BTCUSD UM …).
         protected override string SettleAsset => "USDC";
 
+        protected override string NormalizeFeeAsset(string? feeAsset)
+        {
+            if (string.IsNullOrWhiteSpace(feeAsset))
+                return SettleAsset;
+
+            // OKX EU X-Perps are internally USD-quoted but represented as USDC in LEAN.
+            // Preserve genuine non-USD fee currencies (e.g. USDT on other instrument types).
+            return _instrumentType == InstrumentType.Futures && feeAsset == "USD"
+                ? "USDC"
+                : feeAsset;
+        }
+
         #region Symbol Mapping
 
         // Converts OKX native instId to LEAN ticker.
