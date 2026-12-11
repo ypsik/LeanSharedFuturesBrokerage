@@ -173,9 +173,10 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                                 if (_algorithm?.Portfolio?.CashBook != null)
                                 {
                                     // RealizedFunding is negative when paid, positive when received.
-                                    _algorithm.Portfolio.CashBook[SettleAsset].AddAmount(entry.RealizedFunding.Value);
+                                    var fundingAsset = NormalizeFeeAsset(entry.Asset);
+                                    _algorithm.Portfolio.CashBook[fundingAsset].AddAmount(entry.RealizedFunding.Value);
                                     OnMessage(new FundingBrokerageMessageEvent(
-                                        entry.Asset ?? SettleAsset,
+                                        fundingAsset,
                                         entry.RealizedFunding.Value));
                                 }
                             }));
@@ -261,6 +262,15 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
 
 
         protected override string SettleAsset => "USDC";
+
+        protected override string NormalizeFeeAsset(string? feeAsset)
+        {
+            if (string.IsNullOrWhiteSpace(feeAsset))
+                return SettleAsset;
+
+            // Kraken-Symbole werden intern als USDC-quoted geführt, obwohl Kraken USD liefert.
+            return feeAsset == "USD" ? "USDC" : feeAsset;
+        }
 
         #region Symbol Mapping
 
