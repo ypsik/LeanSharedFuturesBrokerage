@@ -792,7 +792,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                                     Status = QuantConnect.Orders.OrderStatus.Filled,
                                     FillPrice = brokerOrder.AveragePrice ?? 0,
                                     FillQuantity = remainingToFill,
-                                    OrderFee = new OrderFee(new CashAmount(remainingFee, feeAsset ?? SettleAsset)),
+                                    OrderFee = new OrderFee(new CashAmount(remainingFee, NormalizeFeeAsset(feeAsset))),
                                     Message = "Reconciled Fill"
                                 });
                             }
