@@ -42,6 +42,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                               $"QuantityInContracts='{trade.Quantities.QuantityInContracts}', " +
                               $"Side='{trade.Side}', " +
                               $"Fee='{trade.Fee}', " +
+                              $"FeeAsset='{trade.FeeAsset}', " +
                               $"Price='{trade.Price}'");
 
                     if (string.IsNullOrEmpty(trade.OrderId)) continue;
@@ -233,7 +234,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                         _orderStateManager.TryRemove(state.ClientOrderId, out _);
                     }
 
-                    OnOrderEvent(new OrderEvent(state.Order, DateTime.UtcNow, new OrderFee(new CashAmount(fee, trade.FeeAsset ?? SettleAsset)))
+                    OnOrderEvent(new OrderEvent(state.Order, DateTime.UtcNow, new OrderFee(new CashAmount(fee, NormalizeFeeAsset(trade.FeeAsset))))
                     {
                         Status = leanStatus,
                         FillPrice = trade.Price,
@@ -481,7 +482,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                                     _orderStateManager.TryRemove(fillState.ClientOrderId, out _);
                                 }
 
-                                OnOrderEvent(new OrderEvent(fillState.Order, DateTime.UtcNow, new OrderFee(new CashAmount(deltaFee, o.FeeAsset ?? SettleAsset)))
+                                OnOrderEvent(new OrderEvent(fillState.Order, DateTime.UtcNow, new OrderFee(new CashAmount(deltaFee, NormalizeFeeAsset(o.FeeAsset))))
                                 {
                                     Status = leanStatus,
                                     FillPrice = fillPrice,
@@ -575,7 +576,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
 
                                 Log.Trace($"{Name}.HandleOrderSocket: Recovered unbooked fill from {o.Status} payload for {o.OrderId} (delta={signedFill} @ {recoveredFillPrice}, IsUpdatePending={state.IsUpdatePending}).");
 
-                                OnOrderEvent(new OrderEvent(state.Order, DateTime.UtcNow, new OrderFee(new CashAmount(deltaFee, o.FeeAsset ?? SettleAsset)))
+                                OnOrderEvent(new OrderEvent(state.Order, DateTime.UtcNow, new OrderFee(new CashAmount(deltaFee, NormalizeFeeAsset(o.FeeAsset))))
                                 {
                                     Status = recoveredStatus,
                                     FillPrice = recoveredFillPrice,
