@@ -269,8 +269,10 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
             if (string.IsNullOrWhiteSpace(feeAsset))
                 return SettleAsset;
 
-            // Kraken-Symbole werden intern als USDC-quoted geführt, obwohl Kraken USD liefert.
-            return feeAsset == "USD" ? "USDC" : feeAsset;
+            var normalized = feeAsset.Trim().ToUpperInvariant();
+
+            // Kraken-Symbole werden intern als USDC-quoted geführt, obwohl Kraken USD/usd liefert.
+            return normalized == "USD" ? "USDC" : normalized;
         }
 
         #region Symbol Mapping
