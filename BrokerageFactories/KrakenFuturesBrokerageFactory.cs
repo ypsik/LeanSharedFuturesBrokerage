@@ -1,6 +1,7 @@
 ﻿using CryptoExchange.Net.Authentication;
 using Kraken.Net;
 using Kraken.Net.Clients;
+using Kraken.Net.Objects.Options;
 using QuantConnect;
 using QuantConnect.Brokerages;
 using QuantConnect.Configuration;
@@ -10,10 +11,12 @@ using QuantConnect.Packets;
 using QuantConnect.Securities;
 using QuantConnect.Util;
 using SilverQuant.Lean.Brokerages.Futures.Implementations;
-using Microsoft.Extensions.Logging;
 using SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageModels;
+using SilverQuant.Lean.Brokerages.Futures.Shared.Common;
 using System;
 using System.Collections.Generic;
+using Microsoft.Extensions.Options;
+
 
 namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
 {
@@ -58,18 +61,16 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                 options.OutputOriginalData = true;
             });
 
-            var loggerFactory = LoggerFactory.Create(b => b
-                .SetMinimumLevel(LogLevel.Trace)
-                .AddFilter("CryptoExchange", LogLevel.Trace)
-                .AddFilter("Kraken", LogLevel.Trace)
-                .AddConsole());
-
-            var socketClient = new KrakenSocketClient(options =>
+            var socketOptions = new KrakenSocketOptions
             {
-                options.ApiCredentials = credentials;
-                options.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
-                options.SocketIndividualSubscriptionCombineTarget = 50;
-            });
+                ApiCredentials = credentials,
+                DelayAfterConnect = TimeSpan.FromMilliseconds(500),
+                SocketIndividualSubscriptionCombineTarget = 50
+            };
+
+            var socketClient = new KrakenSocketClient(
+                Options.Create(socketOptions),
+                new LeanLoggerFactory());
 
             var aggregator = Composer.Instance.GetPart<IDataAggregator>();
 
