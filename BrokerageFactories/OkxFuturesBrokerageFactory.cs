@@ -1,4 +1,6 @@
 ﻿using OKX.Net;
+using OKX.Net.Objects.Options;
+using Microsoft.Extensions.Options;
 using OKX.Net.Clients;
 using OKX.Net.Enums;
 using OKX.Net.Objects;
@@ -12,6 +14,7 @@ using QuantConnect.Securities;
 using QuantConnect.Util;
 using SilverQuant.Lean.Brokerages.Futures.Implementations;
 using SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageModels;
+using SilverQuant.Lean.Brokerages.Futures.Shared.Common;
 using System;
 using System.Collections.Generic;
 
@@ -67,14 +70,14 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                 options.OutputOriginalData = true;
             });
 
-            var socketClient = new OKXSocketClient(options =>
-            {
-                options.Environment = environment;
-                options.ApiCredentials = credentials;
-                options.SharedApiEuropeUseXPerps = environment == OKXEnvironment.Europe;
-                options.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
-                options.SocketIndividualSubscriptionCombineTarget = 50;
-            });
+            var socketOptions = new OKXSocketOptions();
+                socketOptions.Environment = environment;
+                socketOptions.ApiCredentials = credentials;
+                socketOptions.SharedApiEuropeUseXPerps = environment == OKXEnvironment.Europe;
+                socketOptions.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
+                socketOptions.SocketIndividualSubscriptionCombineTarget = 50;
+
+            var socketClient = new OKXSocketClient(Options.Create(socketOptions), new LeanLoggerFactory());
 
             var aggregator = Composer.Instance.GetPart<IDataAggregator>();
 

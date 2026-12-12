@@ -1,4 +1,6 @@
 ﻿using Aster.Net;
+using Aster.Net.Objects.Options;
+using Microsoft.Extensions.Options;
 using Aster.Net.Clients;
 using Aster.Net.Objects;
 using CryptoExchange.Net.Interfaces.Clients;
@@ -106,9 +108,10 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                 options.BuilderAddress = builderAddress ?? options.BuilderAddress;
             });
 
-            var asterSocketClient = new AsterSocketClient(options => {
-                options.ApiCredentials = asterCredentials;
-            });
+            var socketOptions = new AsterSocketOptions();
+                socketOptions.ApiCredentials = asterCredentials;
+
+            var asterSocketClient = new AsterSocketClient(Options.Create(socketOptions), new LeanLoggerFactory());
 
             // --- Aggregator & Holdings Setup ---
             var aggregator = Composer.Instance.GetPart<IDataAggregator>();

@@ -1,4 +1,6 @@
 ﻿using HyperLiquid.Net;
+using HyperLiquid.Net.Objects.Options;
+using Microsoft.Extensions.Options;
 using HyperLiquid.Net.Clients;
 using QuantConnect;
 using QuantConnect.Brokerages;
@@ -112,16 +114,16 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                 options.OutputOriginalData = true;
             });
 
-            var socketClient = new HyperLiquidSocketClient(options =>
-            {
-                options.ApiCredentials = credentials;
-                options.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
-                options.SocketIndividualSubscriptionCombineTarget = 50;
-                options.BuilderFeePercentage = builderFeePercentage;
+            var socketOptions = new HyperLiquidSocketOptions();
+                socketOptions.ApiCredentials = credentials;
+                socketOptions.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
+                socketOptions.SocketIndividualSubscriptionCombineTarget = 50;
+                socketOptions.BuilderFeePercentage = builderFeePercentage;
                 if (builderAddress != null)
-                    options.BuilderAddress = builderAddress;
-                options.OutputOriginalData = true;
-            });
+                    socketOptions.BuilderAddress = builderAddress;
+                socketOptions.OutputOriginalData = true;
+
+            var socketClient = new HyperLiquidSocketClient(Options.Create(socketOptions), new LeanLoggerFactory());
 
             // --- Aggregator & Holdings Setup ---
             var aggregator = Composer.Instance.GetPart<IDataAggregator>();

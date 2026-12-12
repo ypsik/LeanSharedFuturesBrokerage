@@ -1,4 +1,6 @@
 using CoinW.Net;
+using CoinW.Net.Objects.Options;
+using Microsoft.Extensions.Options;
 using CoinW.Net.Clients;
 using QuantConnect;
 using QuantConnect.Brokerages;
@@ -10,6 +12,7 @@ using QuantConnect.Securities;
 using QuantConnect.Util;
 using SilverQuant.Lean.Brokerages.Futures.Implementations;
 using SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageModels;
+using SilverQuant.Lean.Brokerages.Futures.Shared.Common;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -57,11 +60,11 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                 options.OutputOriginalData = true;
             });
 
-            var socketClient = new CoinWSocketClient(options =>
-            {
-                options.ApiCredentials = credentials;
-                options.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
-            });
+            var socketOptions = new CoinWSocketOptions();
+                socketOptions.ApiCredentials = credentials;
+                socketOptions.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
+
+            var socketClient = new CoinWSocketClient(Options.Create(socketOptions), new LeanLoggerFactory());
 
             var aggregator = Composer.Instance.GetPart<IDataAggregator>();
 

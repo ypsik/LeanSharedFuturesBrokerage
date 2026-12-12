@@ -1,4 +1,6 @@
 using CryptoExchange.Net.Web3;
+using Lighter.Net.Objects.Options;
+using Microsoft.Extensions.Options;
 ﻿using Lighter.Net;
 using Lighter.Net.Clients;
 using Lighter.Net.Enums;
@@ -147,14 +149,14 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                     options.IntegratorAccountIndex = integratorAccountIndex;
             });
 
-            var socketClient = new LighterSocketClient(options =>
-            {
-                options.ApiCredentials = credentials;
-                options.OutputOriginalData = true;
-                options.IntegratorFeePercentage = integratorFeePercentage;
+            var socketOptions = new LighterSocketOptions();
+                socketOptions.ApiCredentials = credentials;
+                socketOptions.OutputOriginalData = true;
+                socketOptions.IntegratorFeePercentage = integratorFeePercentage;
                 if (integratorAccountIndex.HasValue)
-                    options.IntegratorAccountIndex = integratorAccountIndex;
-            });
+                    socketOptions.IntegratorAccountIndex = integratorAccountIndex;
+
+            var socketClient = new LighterSocketClient(Options.Create(socketOptions), new LeanLoggerFactory());
 
             var aggregator = Composer.Instance.GetPart<IDataAggregator>();
 

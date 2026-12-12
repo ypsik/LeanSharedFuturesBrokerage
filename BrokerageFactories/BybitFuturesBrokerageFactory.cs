@@ -1,4 +1,6 @@
 ﻿using Bybit.Net;
+using Bybit.Net.Objects.Options;
+using Microsoft.Extensions.Options;
 using Bybit.Net.Clients;
 using QuantConnect;
 using QuantConnect.Brokerages;
@@ -10,6 +12,7 @@ using QuantConnect.Securities;
 using QuantConnect.Util;
 using SilverQuant.Lean.Brokerages.Futures.Implementations;
 using SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageModels;
+using SilverQuant.Lean.Brokerages.Futures.Shared.Common;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -54,12 +57,12 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                 options.OutputOriginalData = true;
             });
 
-            var socketClient = new BybitSocketClient(options =>
-            {
-                options.ApiCredentials = credentials;
-                options.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
-                options.SocketIndividualSubscriptionCombineTarget = 50;
-            });
+            var socketOptions = new BybitSocketOptions();
+                socketOptions.ApiCredentials = credentials;
+                socketOptions.DelayAfterConnect = TimeSpan.FromMilliseconds(500);
+                socketOptions.SocketIndividualSubscriptionCombineTarget = 50;
+
+            var socketClient = new BybitSocketClient(Options.Create(socketOptions), new LeanLoggerFactory());
 
             // --- Aggregator & Holdings Setup ---
             var aggregator = Composer.Instance.GetPart<IDataAggregator>();
