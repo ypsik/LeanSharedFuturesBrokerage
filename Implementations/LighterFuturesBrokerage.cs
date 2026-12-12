@@ -335,7 +335,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                 {
                     var ticker = data.Data.Ticker;
 
-                    onFundingRate(ticker.FundingTimestamp, ticker.FundingRate, null);
+                    onFundingRate(ticker.FundingTimestamp, ticker.FundingRate / 100m, null);
                 });
         }
 
