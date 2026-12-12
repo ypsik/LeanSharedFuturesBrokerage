@@ -10,6 +10,7 @@ using QuantConnect.Packets;
 using QuantConnect.Securities;
 using QuantConnect.Util;
 using SilverQuant.Lean.Brokerages.Futures.Implementations;
+using Microsoft.Extensions.Logging;
 using SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageModels;
 using System;
 using System.Collections.Generic;
@@ -56,6 +57,12 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                 options.ApiCredentials = credentials;
                 options.OutputOriginalData = true;
             });
+
+            var loggerFactory = LoggerFactory.Create(b => b
+                .SetMinimumLevel(LogLevel.Trace)
+                .AddFilter("CryptoExchange", LogLevel.Trace)
+                .AddFilter("Kraken", LogLevel.Trace)
+                .AddConsole());
 
             var socketClient = new KrakenSocketClient(options =>
             {
