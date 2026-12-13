@@ -60,6 +60,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
         // null on Global accounts (SWAP — no ruleType filter needed).
         private readonly SymbolRuleType? _ruleTypeFilter;
         protected override int? FundingRolloverHours => null;
+        protected override bool EmitFundingRateImmediately => true;
+
 
         protected override SharedMarginMode? SharedMarginMode => CryptoExchange.Net.SharedApis.SharedMarginMode.Cross;
 
@@ -514,7 +516,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                 data =>
                 {
                     var rate = data.Data;
-                    if (onFundingRate(rate.PreviousFundingTime ?? rate.Timestamp, rate.FundingRate, rate.FundingTime).ShouldEmit)
+                    if (onFundingRate(rate.PreviousFundingTime ?? rate.Timestamp, rate.SettFundingRate ?? rate.FundingRate, rate.FundingTime).ShouldEmit)
                     {
                         // Rollover detected via Socket → poll bills for actual funding fees.
                         Task.Run(async () =>
