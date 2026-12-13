@@ -450,7 +450,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared
                     if (!isRollover) return (false, false);
 
                     _aggregator?.Update(new MarginInterestRate { Symbol = symbol, Time = now, InterestRate = rateToReport });
-                    Log.Trace($"{Name} Funding Update: {symbol.Value} -> Rate: {rateToReport} (Rollover)");
+                    Log.Trace($"{Name} Funding Update {now}: {symbol.Value} -> Rate: {rateToReport} (Rollover)");
 
                     return (true, false);
                 }
