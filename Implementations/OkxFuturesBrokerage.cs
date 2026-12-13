@@ -514,7 +514,7 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                 data =>
                 {
                     var rate = data.Data;
-                    if (onFundingRate(rate.FundingTime, rate.FundingRate, rate.NextFundingTime).ShouldEmit)
+                    if (onFundingRate(rate.PreviousFundingTime ?? rate.Timestamp, rate.FundingRate, rate.FundingTime).ShouldEmit)
                     {
                         // Rollover detected via Socket → poll bills for actual funding fees.
                         Task.Run(async () =>
