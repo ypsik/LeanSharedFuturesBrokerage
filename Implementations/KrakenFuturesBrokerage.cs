@@ -400,34 +400,6 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
 
         #endregion
 
-        // Workaround für Kraken.Net-Bug: FuturesApi.SharedClient.GetFundingRateHistoryAsync mappt
-        // das absolute USD-Feld "fundingRate" statt "relativeFundingRate". Für MarginInterestRate
-        // rufen wir daher den nativen Endpoint direkt auf und verwenden RelativeFundingRate.
-        public override IEnumerable<BaseData> GetHistory(HistoryRequest request)
-        {
-            if (request.DataType != typeof(MarginInterestRate))
-                return base.GetHistory(request);
-
-            var nativeTicker = NativeTicker(request.Symbol);
-            var result = RunSync(() => _restClient.FuturesApi.ExchangeData.GetHistoricalFundingRatesAsync(nativeTicker));
-            if (!result.Success || result.Data == null)
-            {
-                Log.Error($"kraken.GetHistory (MarginInterestRate) failed for {nativeTicker}: {result.Error}");
-                return Enumerable.Empty<BaseData>();
-            }
-
-            return result.Data
-                .Where(r => r.Timestamp >= request.StartTimeUtc && r.Timestamp <= request.EndTimeUtc)
-                .OrderBy(r => r.Timestamp)
-                .Select(r => (BaseData)new MarginInterestRate
-                {
-                    Symbol = request.Symbol,
-                    Time = r.Timestamp,
-                    InterestRate = r.RelativeFundingRate
-                })
-                .ToList();
-        }
-
         // Public ticker feed for funding rate polling, via the unauthenticated extra client.
         protected override async Task<WebSocketResult<UpdateSubscription>> CreateFundingSubscriptionAsync(
             string nativeTicker, Symbol symbol, Func<DateTime, decimal?, DateTime?, (bool ShouldEmit, bool IsFirstTick)> onFundingRate)
