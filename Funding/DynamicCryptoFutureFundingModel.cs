@@ -1,9 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using QuantConnect;
 using QuantConnect.Data.Market;
 using QuantConnect.Securities;
 
-namespace QuantConnect.Algorithm.CSharp
+namespace SilverQuant.Lean.Brokerages.Futures.Shared.Funding
 {
     public class DynamicCryptoFutureFundingModel : IMarginInterestRateModel
     {
