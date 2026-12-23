@@ -45,6 +45,11 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
             { "hyperliquid-builder-address", Config.Get("hyperliquid-builder-address") },
             { "hyperliquid-builder-fee", Config.Get("hyperliquid-builder-fee") },
             { "hyperliquid-dexes", Config.Get("hyperliquid-dexes", "") },
+            { "hyperliquid-isolated-margin-enabled", Config.Get("hyperliquid-isolated-margin-enabled", "false") },
+            { "hyperliquid-isolated-target-leverage", Config.Get("hyperliquid-isolated-target-leverage", "10") },
+            { "hyperliquid-isolated-max-leverage", Config.Get("hyperliquid-isolated-max-leverage", "") },
+            { "hyperliquid-isolated-min-leverage", Config.Get("hyperliquid-isolated-min-leverage", "") },
+            { "hyperliquid-isolated-min-delta-usdc", Config.Get("hyperliquid-isolated-min-delta-usdc", "1") },
         };
 
         public override IBrokerageModel GetBrokerageModel(IOrderProvider orderProvider)
@@ -134,8 +139,10 @@ namespace SilverQuant.Lean.Brokerages.Futures.Shared.BrokerageFactories
                     .Select(x => new Holding(x))
                     .ToList();
 
+            var isolatedMarginOptions = HyperliquidIsolatedMarginOptions.FromBrokerageData(job.BrokerageData);
+
             algorithm.Settings.DatabasesRefreshPeriod = TimeSpan.FromDays(36500);
-            var brokerage = new HyperliquidFuturesBrokerage(algorithm, restClient, socketClient, String.IsNullOrEmpty(vaultAddress) ? null : vaultAddress, aggregator, getHoldingsFunc, dexes);
+            var brokerage = new HyperliquidFuturesBrokerage(algorithm, restClient, socketClient, String.IsNullOrEmpty(vaultAddress) ? null : vaultAddress, aggregator, getHoldingsFunc, dexes, isolatedMarginOptions);
 
             // Register with MEF Composer so Lean reuses this instance when
             // resolving IDataQueueHandler instead of trying to construct a new one

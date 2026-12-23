@@ -48,6 +48,9 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
 
         private string? _vaultAdress;
         private readonly string[] _configuredDexes;
+        private readonly HashSet<string> _isolatedOnlySymbols = new(StringComparer.OrdinalIgnoreCase);
+        private HyperliquidIsolatedMarginOptions _isolatedMarginOptions = new();
+        private HyperliquidIsolatedMarginManager? _isolatedMarginManager;
 
         private readonly object _fundingUpdateLock = new();
         private bool _fundingUpdateConnected = false;
@@ -66,7 +69,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
             string? vaultAddress,
             IDataAggregator aggregator,
             Func<List<Holding>>? getHoldingsFunc = null,
-            IEnumerable<string>? dexes = null)
+            IEnumerable<string>? dexes = null,
+            HyperliquidIsolatedMarginOptions? isolatedMarginOptions = null)
             : base(algorithm, "hyperliquid")
         {
             _vaultAdress = vaultAddress;
@@ -81,6 +85,11 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
             _socketClientExData = new HyperLiquidSocketClient();
 
             PopulateSPDB();
+
+            if (isolatedMarginOptions != null)
+            {
+                ConfigureIsolatedMarginManager(isolatedMarginOptions);
+            }
 
             InitializeBase(
                 restClient.FuturesApi.SharedClient,
@@ -147,6 +156,12 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                 _vaultAdress = vault;
             }
 
+            if (_isolatedMarginManager == null)
+            {
+                var jobIsolatedOptions = HyperliquidIsolatedMarginOptions.FromBrokerageData(job.BrokerageData);
+                ConfigureIsolatedMarginManager(jobIsolatedOptions);
+            }
+
             // 3. Basisklasse synchronisieren
             // Wir nutzen die bestehenden (oder gerade erstellten) Instanzen
             InitializeBase(
@@ -164,6 +179,25 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
             );
         }
 
+        private void ConfigureIsolatedMarginManager(HyperliquidIsolatedMarginOptions options)
+        {
+            _isolatedMarginOptions = options;
+            if (!options.Enabled)
+                return;
+
+            options.Validate();
+            _isolatedMarginManager = new HyperliquidIsolatedMarginManager(
+                Name,
+                _restClient,
+                _socketClient,
+                _vaultAdress,
+                options);
+
+            Log.Trace(
+                $"{Name}.IsolatedMargin: Enabled=true | Target={options.TargetLeverage:F2}x | " +
+                $"Min={options.MinLeverage:F2}x | Max={options.MaxLeverage:F2}x | MinDelta={options.MinDeltaUsdc:F2} USDC");
+        }
+
         private void PopulateSPDB()
         {
             // --- Populate SPDB mit allen live HL Assets, über alle Dexs (Main + HIP-3) ---
@@ -171,6 +205,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
 
             if (!result.Success)
                 throw new Exception($"Failed to load Hyperliquid assets: {result.Error}");
+
+            _isolatedOnlySymbols.Clear();
 
             // WICHTIG: Die Summe aus szDecimals und pxDecimals ist bei HL Perps 5!
             const int HL_SUM_DECIMALS = 5;
@@ -181,6 +217,9 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
 
                 foreach (var symbol in dexInfo.Symbols.Where(s => !s.IsDelisted))
                 {
+                    if (symbol.OnlyIsolated || symbol.MarginRestrictionMode != null)
+                        _isolatedOnlySymbols.Add(symbol.Name);
+
                     // HIP-3 liefert symbol.Name bereits im Format "xyz:GOLD" (Dex-Prefix inklusive)
                     var coin = symbol.Name.Contains(':') ? symbol.Name.Split(':')[1] : symbol.Name;
 
@@ -217,6 +256,8 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                     _spdb.SetEntry(Name, ticker, SecurityType.CryptoFuture, symbolProperties);
                 }
             }
+
+            Log.Trace($"{Name}: Detected {_isolatedOnlySymbols.Count} isolated-only perp markets.");
         }
 
         #region Symbol Mapping
@@ -315,6 +356,44 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                     yield return ParametersForDex(dex);
         }
 
+        public override IEnumerator<BaseData> Subscribe(SubscriptionDataConfig config, EventHandler handler)
+        {
+            var enumerator = base.Subscribe(config, handler);
+
+            if (_isolatedMarginManager != null && config?.Symbol != null)
+            {
+                try
+                {
+                    var nativeTicker = NativeTicker(config.Symbol);
+                    _isolatedMarginManager.AddConnectedSymbol(nativeTicker);
+                }
+                catch
+                {
+                    // Symbol is not registered in Hyperliquid SPDB; ignore.
+                }
+            }
+
+            return enumerator;
+        }
+
+        public override void Unsubscribe(SubscriptionDataConfig config)
+        {
+            if (_isolatedMarginManager != null && config != null && config.Symbol != null)
+            {
+                try
+                {
+                    var nativeTicker = NativeTicker(config.Symbol);
+                    _isolatedMarginManager.RemoveConnectedSymbol(nativeTicker);
+                }
+                catch
+                {
+                    // Symbol is not registered in Hyperliquid SPDB; ignore.
+                }
+            }
+
+            base.Unsubscribe(config!);
+        }
+
         #region Connect
         public override void Connect()
         {
@@ -367,10 +446,12 @@ namespace SilverQuant.Lean.Brokerages.Futures.Implementations
                 }
             }
             base.Connect();
+            _isolatedMarginManager?.Start();
         }
 
         public override void Disconnect()
         {
+            _isolatedMarginManager?.Stop();
             RunSync(() => _fundingUpdateSubscription?.CloseAsync() ?? Task.CompletedTask);
             _socketClientExData?.Dispose();
             base.Disconnect();
